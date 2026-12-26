@@ -15,6 +15,13 @@ pub fn all() -> Vec<Moth> {
         hawkmoths::callambulyx_tatarinovii(),
         geometers::chrysiridia_rhipheus(),
         tigers::cymbalophora_oertzeni(),
+        hawkmoths::daphnis_nerii(),
+        hawkmoths::deilephila_elpenor(),
+        tigers::ernassa_sanguinolenta(),
+        hawkmoths::eumorpha_fasciata(),
+        hawkmoths::eumorpha_labruscae(),
+        emperors::graellsia_isabellae(),
+        hawkmoths::hemaris_thysbe(),
         hawkmoths::hyles_lineata(),
         emperors::saturnia_pavonia(),
     ]
