@@ -33,6 +33,10 @@ const SCALE_SHUFFLE: f32 = 0.3;
 const HAIR_VARY: f32 = 1.6;
 const SCALE_VARY: f32 = 0.9;
 const DARKEST_STRAND: f32 = 0.12;
+const RING_CREASE: f32 = 0.62;
+const RING_GLEAM: f32 = 0.16;
+const RING_REAR: f32 = 0.72;
+const RING_BOW: f32 = 0.004;
 const SPARKLE_CHANCE: f32 = 0.09;
 const SPARKLE: f32 = 0.55;
 const RIDGE: f32 = 0.3;
@@ -78,6 +82,25 @@ pub struct Pelt {
     width: f32,
     vary: f32,
     bulge: f32,
+    rings: Option<Rings>,
+}
+
+#[derive(Clone)]
+struct Rings {
+    from: f32,
+    to: f32,
+    count: f32,
+}
+
+impl Rings {
+    fn light(&self, point: Vec2) -> f32 {
+        let along = (point.y + point.x * point.x * RING_BOW - self.from) / (self.to - self.from) * self.count;
+        if !(0.0..=self.count).contains(&along) {
+            return 1.0;
+        }
+        let rear = ((along.fract() - RING_REAR) / (1.0 - RING_REAR)).max(0.0);
+        1.0 + RING_GLEAM - (RING_CREASE + RING_GLEAM) * rear
+    }
 }
 
 pub struct Fan {
@@ -99,6 +122,7 @@ pub fn wing(root: (f32, f32), outline: &[(f32, f32)]) -> Pelt {
         width: 0.95,
         vary: 0.58,
         bulge: 0.0,
+        rings: None,
     }
 }
 
@@ -150,6 +174,11 @@ impl Pelt {
 
     pub fn bulge(mut self, radius: f32) -> Self {
         self.bulge = radius;
+        self
+    }
+
+    pub fn rings(mut self, from: f32, to: f32, count: usize) -> Self {
+        self.rings = Some(Rings { from, to, count: count as f32 });
         self
     }
 
@@ -279,7 +308,8 @@ impl Pelt {
             let slope = vec2(self.edge(point + Vec2::X) - ground.edge, self.edge(point + Vec2::Y) - ground.edge);
             let lean = slope * (1.0 + ground.edge / self.bulge).clamp(0.0, 0.96);
             let normal = lean.extend((1.0 - lean.length_squared()).max(0.0).sqrt());
-            return AMBIENT + KEY * normal.dot(LIGHT).max(0.0) / LIGHT.z;
+            let ring = self.rings.as_ref().map_or(1.0, |rings| rings.light(point));
+            return (AMBIENT + KEY * normal.dot(LIGHT).max(0.0) / LIGHT.z) * ring;
         }
         let toward = self.vein_distance(point + vec2(LIGHT.x, LIGHT.y).normalize() * RIDGE_STEP);
         1.0 + RIDGE * (toward - ground.vein) / RIDGE_STEP * (-ground.vein / RIDGE_REACH).exp()

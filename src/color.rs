@@ -24,7 +24,9 @@ impl Color {
     }
 
     pub fn to_bytes(self) -> [u8; 3] {
-        [self.0.x, self.0.y, self.0.z].map(|channel| (encode(shoulder(channel)) * 255.0 + 0.5) as u8)
+        let peak = self.0.max_element();
+        let held = if peak > SHOULDER_START { self.0 * (shoulder(peak) / peak) } else { self.0 };
+        held.to_array().map(|channel| (encode(channel.max(0.0)) * 255.0 + 0.5) as u8)
     }
 }
 
@@ -51,9 +53,6 @@ fn encode(channel: f32) -> f32 {
 }
 
 fn shoulder(channel: f32) -> f32 {
-    if channel <= SHOULDER_START {
-        return channel.max(0.0);
-    }
     let room = 1.0 - SHOULDER_START;
     SHOULDER_START + room * (1.0 - (-(channel - SHOULDER_START) / room).exp())
 }

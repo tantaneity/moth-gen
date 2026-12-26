@@ -10,7 +10,7 @@ const EDGE_OCTAVES: u32 = 3;
 const FAR: f32 = 60.0;
 const FLECK_CONTRAST: f32 = 5.0;
 const POWDER: f32 = 0.92;
-const SCALE_BLEND: f32 = 2.6;
+const SCALE_BLEND: f32 = 1.1;
 
 pub struct Ground {
     pub edge: f32,
