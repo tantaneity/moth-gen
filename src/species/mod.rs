@@ -23,6 +23,12 @@ pub fn all() -> Vec<Moth> {
         emperors::graellsia_isabellae(),
         hawkmoths::hemaris_thysbe(),
         hawkmoths::hyles_lineata(),
+        geometers::lymantria_monacha(),
+        geometers::ourapteryx_sambucaria(),
+        emperors::rothschildia_aurota(),
         emperors::saturnia_pavonia(),
+        hawkmoths::smerinthus_ocellatus(),
+        geometers::urania_leilus(),
+        tigers::zygaena_fausta(),
     ]
 }
