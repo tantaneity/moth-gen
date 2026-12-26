@@ -1,0 +1,12 @@
+[package]
+name = "moth-gen"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+glam = "0.34.3"
+png = "0.18.1"
+rayon = "1"
+
+[profile.dev]
+opt-level = 3
