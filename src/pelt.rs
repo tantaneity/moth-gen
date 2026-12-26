@@ -15,26 +15,34 @@ const LONGEST_CELL: f32 = 1.7;
 const DOWN_CELL: f32 = 2.4;
 const DOWN_WIDTH: f32 = 4.2;
 const DOWN_MARGIN: f32 = 2.2;
-const DOWN_SHADE: f32 = 0.6;
+const DOWN_SHADE: f32 = 0.74;
 const FAN_SPAN: f32 = 200.0;
 const HAIR_LENGTH: f32 = 12.0;
-const SPREAD: f32 = 0.24;
 const HAIR_SPREAD: f32 = 0.6;
 const CURL: f32 = 0.3;
 const LENGTH_VARY: f32 = 0.6;
-const ROOT_SHADE: f32 = 0.72;
-const TIP_SHADE: f32 = 1.16;
-const VARY_REACH: f32 = 1.6;
+const HAIR_SHADES: (f32, f32) = (0.6, 1.22);
+const SCALE_CONTRAST: (f32, f32) = (0.95, 0.5);
+const ROW_GAP: f32 = 2.5;
+const ROW_FREQUENCY: f32 = 0.02;
+const ROW_WANDER: f32 = 5.0;
+const ROW_SCATTER: f32 = 0.7;
+const SCALE_SPREAD: f32 = 0.13;
+const SCALE_LENGTH_VARY: f32 = 0.3;
+const SCALE_SHUFFLE: f32 = 0.3;
+const HAIR_VARY: f32 = 1.6;
+const SCALE_VARY: f32 = 0.9;
 const DARKEST_STRAND: f32 = 0.12;
 const SPARKLE_CHANCE: f32 = 0.09;
 const SPARKLE: f32 = 0.55;
+const RIDGE: f32 = 0.3;
 const RIDGE_REACH: f32 = 2.6;
 const RIDGE_STEP: f32 = 1.5;
 const STREAKS: Vec2 = Vec2::new(0.022, 0.42);
 const STREAK_SHARE: f32 = 0.2;
 const CLUMP_FREQUENCY: f32 = 0.055;
 const CLUMP_TURN: f32 = 1.1;
-const CLUMP_SHADE: f32 = 0.7;
+const CLUMP_SHADE: f32 = 1.0;
 const UNDULATION: Vec2 = Vec2::new(0.012, 0.028);
 const UNDULATION_SHARE: f32 = 0.24;
 const SHADE_REACH: f32 = 7.0;
@@ -70,7 +78,6 @@ pub struct Pelt {
     width: f32,
     vary: f32,
     bulge: f32,
-    ridge: f32,
 }
 
 pub struct Fan {
@@ -88,11 +95,10 @@ pub fn wing(root: (f32, f32), outline: &[(f32, f32)]) -> Pelt {
         veins: Vec::new(),
         layers: Vec::new(),
         tufts: Vec::new(),
-        length: 3.4,
-        width: 0.8,
+        length: 2.8,
+        width: 0.95,
         vary: 0.58,
         bulge: 0.0,
-        ridge: 0.3,
     }
 }
 
@@ -144,11 +150,6 @@ impl Pelt {
 
     pub fn bulge(mut self, radius: f32) -> Self {
         self.bulge = radius;
-        self
-    }
-
-    pub fn ridge(mut self, amount: f32) -> Self {
-        self.ridge = amount;
         self
     }
 
@@ -281,7 +282,7 @@ impl Pelt {
             return AMBIENT + KEY * normal.dot(LIGHT).max(0.0) / LIGHT.z;
         }
         let toward = self.vein_distance(point + vec2(LIGHT.x, LIGHT.y).normalize() * RIDGE_STEP);
-        1.0 + self.ridge * (toward - ground.vein) / RIDGE_STEP * (-ground.vein / RIDGE_REACH).exp()
+        1.0 + RIDGE * (toward - ground.vein) / RIDGE_STEP * (-ground.vein / RIDGE_REACH).exp()
     }
 }
 
@@ -293,12 +294,20 @@ struct Plant<'a> {
 }
 
 impl Plant<'_> {
+    fn row(&self, home: Vec2, scatter: f32) -> Vec2 {
+        let Flow::Fan(root) = self.pelt.flow else { return home };
+        let reach = home.distance(root) + noise::fractal(home * ROW_FREQUENCY, 2, self.seed ^ 0x44) * ROW_WANDER;
+        let shift = (reach / ROW_GAP).round() * ROW_GAP - reach + (scatter - 0.5) * ROW_SCATTER;
+        home + (home - root).normalize_or_zero() * shift
+    }
+
     fn strand(&self, home: Vec2, index: i32) -> Option<Strand> {
         let pelt = self.pelt;
-        let edge = pelt.edge(home);
-        if edge > 0.0 {
+        if pelt.edge(home) > 0.0 {
             return None;
         }
+        let home = self.row(home, noise::random(ivec2(index, 11), self.seed ^ 0x13));
+        let edge = pelt.edge(home);
         let folded = vec2(home.x.abs(), home.y);
         let design = if pelt.is_paired { home } else { folded };
         let ground = Ground { edge, vein: pelt.vein_distance(design) };
@@ -308,9 +317,10 @@ impl Plant<'_> {
         if dice(8) > (pelt.length / length).powf(OVERHANG) {
             return None;
         }
+        let vary_reach = if pelt.is_paired { SCALE_VARY } else { HAIR_VARY };
         let light = self.light(home, design, &ground);
         let grain = Grain { id: index, seed: self.seed };
-        let mut color = paint_all(&pelt.layers, design, &ground, &grain) * (light * (1.0 + pelt.vary * (dice(2) + dice(3) - 1.0) * VARY_REACH).max(DARKEST_STRAND));
+        let mut color = paint_all(&pelt.layers, design, &ground, &grain) * (light * (1.0 + pelt.vary * (dice(2) + dice(3) - 1.0) * vary_reach).max(DARKEST_STRAND));
         if dice(4) < SPARKLE_CHANCE {
             color = color * (1.0 + SPARKLE * 2.0 * dice(5));
         }
@@ -318,12 +328,14 @@ impl Plant<'_> {
         if design.x != home.x {
             direction.x = -direction.x;
         }
-        let depth = pelt.depth(design, direction) - DEPTH_SHUFFLE * length * dice(9);
-        let spread = SPREAD + (HAIR_SPREAD - SPREAD) * hairiness;
+        let fur = if pelt.is_paired { hairiness } else { 1.0 };
+        let between = |scale: f32, hair: f32| scale + (hair - scale) * fur;
+        let depth = pelt.depth(design, direction) - between(SCALE_SHUFFLE, DEPTH_SHUFFLE) * length * dice(9);
+        let spread = SCALE_SPREAD + (HAIR_SPREAD - SCALE_SPREAD) * hairiness.max(pelt.shagginess());
         let clump = noise::drift(home * CLUMP_FREQUENCY, 3, self.seed ^ 0x42) * hairiness.max(pelt.shagginess());
         let turned = Vec2::from_angle((dice(0) + dice(6) - 1.0) * spread + clump.x * CLUMP_TURN).rotate(direction);
         color = color * (1.0 + clump.y * CLUMP_SHADE);
-        let reach = length * (1.0 - LENGTH_VARY * dice(1));
+        let reach = length * (1.0 - between(SCALE_LENGTH_VARY, LENGTH_VARY) * dice(1));
         let tip = home + turned * reach;
         let bend = home + turned * reach * 0.5 + turned.perp() * reach * CURL * (dice(7) * 2.0 - 1.0);
         Some(Strand {
@@ -331,8 +343,8 @@ impl Plant<'_> {
             bend: self.place(bend),
             tip: self.place(tip),
             width: pelt.width * (0.75 + 0.5 * dice(10)),
-            taper: 0.35 + 0.55 * hairiness,
-            shades: (color * ROOT_SHADE, color * TIP_SHADE),
+            taper: between(0.1, 0.55),
+            shades: (color * between(1.0 - pelt.vary * SCALE_CONTRAST.0, HAIR_SHADES.0), color * between(1.0 + pelt.vary * SCALE_CONTRAST.1, HAIR_SHADES.1)),
             depth,
         })
     }

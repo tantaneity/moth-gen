@@ -9,7 +9,8 @@ const EDGE_FREQUENCY: f32 = 0.14;
 const EDGE_OCTAVES: u32 = 3;
 const FAR: f32 = 60.0;
 const FLECK_CONTRAST: f32 = 5.0;
-const POWDER: f32 = 0.75;
+const POWDER: f32 = 0.92;
+const SCALE_BLEND: f32 = 2.6;
 
 pub struct Ground {
     pub edge: f32,
@@ -163,7 +164,7 @@ impl Layer {
         if !self.within.is_empty() {
             distance = distance.max(nearest(&self.within, moved, ground));
         }
-        if distance > self.soft + self.ragged {
+        if distance > self.soft + SCALE_BLEND + self.ragged {
             return 0.0;
         }
         let edge = noise::fractal(point * EDGE_FREQUENCY, EDGE_OCTAVES, seed ^ 0x11) * self.ragged;
@@ -171,7 +172,7 @@ impl Layer {
             let level = noise::fractal(point / size, 2, seed ^ 0x31) / 0.75 * 0.5 + 0.5;
             ((level - 1.0 + share) * FLECK_CONTRAST + 0.5).clamp(0.0, 1.0)
         });
-        coverage(distance + edge, self.soft) * self.opacity * speck
+        coverage(distance + edge, self.soft + SCALE_BLEND) * self.opacity * speck
     }
 
     pub fn apply(&self, under: Color, amount: f32, chance: f32) -> Color {
